@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yellow Jack order calculator</title>
+<meta name="claude:search" content="Order calculator for the Yellow Jack Bar & Grill menu. Add burgers, sides, drinks and desserts, change quantities and see the total with a bulk discount. The menu can be edited. Black and orange bar menu style.">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#080705;--card:#15120c;--ink:#fff8e8;--dim:#b5ac98;--gold:#ffae14;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Barlow,sans-serif}
+main{max-width:920px;margin:auto;padding:16px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+h1,h2{font-family:'Permanent Marker',cursive;color:var(--gold);font-weight:400;margin:0 0 10px}h1{grid-column:1/-1;font-size:2.4rem;margin:0}
+section{background:var(--card);border-radius:12px;padding:14px}
+.row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffae1433}.row span{flex:1;min-width:0}
+button,input{font:inherit;border-radius:7px;border:1px solid var(--gold);background:transparent;color:var(--ink);padding:5px 10px}
+button{cursor:pointer;font-weight:600}.main{background:var(--gold);color:#000}
+input{min-width:0;width:100%}.q{width:64px;text-align:center}.p{width:90px}
+.sum{display:flex;justify-content:space-between;margin-top:8px}.total{font:2rem 'Permanent Marker',cursive;color:var(--gold)}
+small{color:var(--dim);display:block}.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+</style></head><body><main>
+<h1>Yellow Jack orders</h1>
+<section><h2>Menu</h2><div id="menu"></div><div class="actions"><button id="edit">Edit menu</button></div></section>
+<section><h2>Current order</h2><div id="order"></div><div id="sums"></div><div class="actions"><button id="copy" class="main">Copy order</button><button id="clear">Clear order</button></div><small id="msg"></small></section>
+</main><script>
+const start=[['Applejack Burger',685],['Big Boss',950],['Garlic Smash Burger',875],['BBQ Stack Burger',825],['Loaded Nachos',350],['Water',75],['Spiked Lemonade',200],['Spiked Jack',200],['Midnight Rush',200],['Ice Cream',200],['Yogurt',150],['Milkshakes',250]];
+let menu=start.map((x,i)=>({id:i,n:x[0],p:x[1]})),qty={},editing=false;
+try{const s=JSON.parse(localStorage.getItem('yj-menu'));if(Array.isArray(s))menu=s}catch(e){}
+const $=id=>document.getElementById(id),money=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
+const save=()=>{try{localStorage.setItem('yj-menu',JSON.stringify(menu))}catch(e){}};
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+function lines(){return menu.filter(m=>qty[m.id]>0).map(m=>{const q=qty[m.id],full=q*m.p,off=q>=20?full*.2:0;return{m,q,full,off}})}
+function drawMenu(){
+ const box=$('menu');box.replaceChildren();
+ menu.forEach(m=>{
+  if(editing){box.append(el('div',{className:'row'},
+   el('input',{value:m.n,ariaLabel:'Item name',oninput:e=>{m.n=e.target.value;save();drawOrder()}}),
+   el('input',{className:'p',type:'number',min:0,value:m.p,ariaLabel:'Price',oninput:e=>{m.p=Math.max(0,+e.target.value||0);save();drawOrder()}}),
+   el('button',{textContent:'Delete',onclick:()=>{menu=menu.filter(x=>x!==m);delete qty[m.id];save();draw()}})))}
+  else box.append(el('div',{className:'row'},el('span',{textContent:m.n}),el('b',{textContent:money(m.p)}),
+   el('button',{textContent:'Add',onclick:()=>{qty[m.id]=(qty[m.id]||0)+1;drawOrder()}})));
+ });
+ if(editing)box.append(el('div',{className:'actions'},el('button',{textContent:'New menu item',onclick:()=>{menu.push({id:Date.now(),n:'New item',p:0});save();draw()}})));
+ $('edit').textContent=editing?'Done editing':'Edit menu';
+}
+function drawOrder(){
+ const box=$('order');box.replaceChildren();$('msg').textContent='';
+ const L=lines();
+ if(!L.length)box.append(el('small',{textContent:'Nothing here yet. Press Add on a menu item.'}));
+ L.forEach(({m,q,full,off})=>{
+  const set=v=>{qty[m.id]=Math.max(0,Math.floor(v)||0);drawOrder()};
+  box.append(el('div',{className:'row'},
+   el('span',{},m.n,el('small',{textContent:money(full-off)+(off?' (20% off)':'')})),
+   el('button',{textContent:'−',ariaLabel:'One less',onclick:()=>set(q-1)}),
+   el('input',{className:'q',type:'number',min:0,value:q,ariaLabel:'Quantity of '+m.n,onchange:e=>set(+e.target.value)}),
+   el('button',{textContent:'+',ariaLabel:'One more',onclick:()=>set(q+1)}),
+   el('button',{textContent:'Remove',onclick:()=>set(0)})));
+ });
+ const full=L.reduce((a,l)=>a+l.full,0),off=L.reduce((a,l)=>a+l.off,0),count=L.reduce((a,l)=>a+l.q,0);
+ const line=(a,b,c)=>el('div',{className:'sum '+(c||'')},el('span',{textContent:a}),el('span',{textContent:b}));
+ $('sums').replaceChildren(line('Items',count),line('Subtotal',money(full)),line('Discount',off?'−'+money(off):money(0)),line('Total',money(full-off),'total'));
+}
+function draw(){drawMenu();drawOrder()}
+$('edit').onclick=()=>{editing=!editing;draw()};
+$('clear').onclick=()=>{qty={};drawOrder()};
+$('copy').onclick=async()=>{
+ const L=lines();if(!L.length){$('msg').textContent='Add an item first.';return}
+ const text=L.map(l=>`${l.q}x ${l.m.n}: ${money(l.full-l.off)}${l.off?' (20% off)':''}`).join('\n')+'\nTotal: '+money(L.reduce((a,l)=>a+l.full-l.off,0));
+ try{await navigator.clipboard.writeText(text);$('msg').textContent='Order copied.'}catch(e){$('msg').textContent=text}
+};
+draw();
+</script></body></html>
